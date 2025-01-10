@@ -230,9 +230,19 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
 const worldRadius = 200;
-const worldGeometry = new THREE.SphereGeometry(worldRadius, 128, 128);
-const worldMaterial = new THREE.MeshLambertMaterial({
-  color: 0x8cff66
+const worldTexture = new THREE.TextureLoader().load('https://file.garden/ZqlPD_lCAw7JEP5n/planet_texture.jpg');
+const worldNormalMap = new THREE.TextureLoader().load('https://file.garden/ZqlPD_lCAw7JEP5n/planet_normal.jpg');
+const worldRoughnessMap = new THREE.TextureLoader().load('https://file.garden/ZqlPD_lCAw7JEP5n/planet_roughness.jpg');
+const worldGeometry = new THREE.SphereGeometry(worldRadius, 256, 256);
+const worldMaterial = new THREE.MeshStandardMaterial({
+  map: worldTexture,
+  normalMap: worldNormalMap, 
+  roughnessMap: worldRoughnessMap,
+  normalScale: new THREE.Vector2(2, 2),
+  roughness: 0.8,
+  metalness: 0.2,
+  envMap: new THREE.TextureLoader().load('https://file.garden/ZqlPD_lCAw7JEP5n/sky_texture.jpg'),
+  envMapIntensity: 1
 });
 const worldSphere = new THREE.Mesh(worldGeometry, worldMaterial);
 scene.add(worldSphere);
@@ -246,9 +256,17 @@ const sky = new THREE.Mesh(skyGeometry, skyMaterial);
 scene.add(sky);
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
 scene.add(ambientLight);
-const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
 directionalLight.position.set(1, 1, 1);
 scene.add(directionalLight);
+
+const atmosphereLight1 = new THREE.PointLight(0x4444ff, 1, worldRadius * 4);
+atmosphereLight1.position.set(worldRadius * 2, 0, 0);
+scene.add(atmosphereLight1);
+
+const atmosphereLight2 = new THREE.PointLight(0xff4444, 1, worldRadius * 4);
+atmosphereLight2.position.set(-worldRadius * 2, 0, 0);
+scene.add(atmosphereLight2);
 const playerGeometry = new THREE.BoxGeometry(1, 2, 1);
 const playerMaterial = new THREE.MeshBasicMaterial({
   color: 0xff0000
@@ -382,19 +400,24 @@ class Buildable extends SpaceObject {
 }
 function createStars() {
   const starGroup = new THREE.Group();
-  for (let i = 0; i < 2000; i++) {
+  for (let i = 0; i < 5000; i++) {
     const starGeometry = new THREE.SphereGeometry(0.1);
     const starMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffffff, 
+      color: 0xffffff,
       transparent: true,
-      opacity: Math.random()
+      opacity: Math.random() * 0.8 + 0.2
     });
     const star = new THREE.Mesh(starGeometry, starMaterial);
+    const phi = Math.random() * Math.PI * 2;
+    const theta = Math.random() * Math.PI;
+    const radius = Math.random() * 1000 + worldRadius * 4;
     star.position.set(
-      (Math.random() - 0.5) * 1000,
-      (Math.random() - 0.5) * 1000, 
-      (Math.random() - 0.5) * 1000
+      radius * Math.sin(theta) * Math.cos(phi),
+      radius * Math.sin(theta) * Math.sin(phi), 
+      radius * Math.cos(theta)
     );
+    const scale = Math.random() * 2 + 0.5;
+    star.scale.setScalar(scale);
     starGroup.add(star);
   }
   scene.add(starGroup);
@@ -514,6 +537,7 @@ function animate() {
   camera.lookAt(player.position);
   camera.up.copy(up);
   sky.position.copy(player.position);
+  worldSphere.rotation.y += 0.0001;
   if (!cooldown) {
     cooldown = true;
     executeState();
@@ -526,13 +550,23 @@ function animate() {
   document.removeEventListener('mousemove', null);
   stars.rotation.y += 0.0001;
   stars.rotation.x += 0.0001;
-
+  stars.children.forEach((star, i) => {
+    if (i % 3 === 0) {
+      star.material.opacity = 0.2 + Math.sin(Date.now() * 0.001 + i) * 0.3;
+    }
+    if (i % 20 === 0 && Math.random() < 0.01) {
+      star.material.color.setHSL(Math.random(), 1, 0.8);
+      setTimeout(() => {
+        star.material.color.setHex(0xffffff);
+      }, 1000);
+    }
+  });
   if (audioAnalyser) {
     audioAnalyser.getByteFrequencyData(audioData);
     const averageFrequency = audioData.reduce((a, b) => a + b) / audioData.length;
     
     stars.children.forEach((star, i) => {
-      if (i % 20 === 0) { // Only animate some stars for performance
+      if (i % 20 === 0) { 
         const scaleFactor = 1 + (averageFrequency / 256) * 2;
         star.scale.setScalar(scaleFactor);
         
