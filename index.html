@@ -134,6 +134,23 @@
     50% { opacity: 1; }
     100% { opacity: 0.3; }
   }
+  
+  .action-effect {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-size: 24px;
+    text-shadow: 0 0 10px rgba(0,0,0,0.5);
+    animation: fadeUp 1s forwards;
+    pointer-events: none;
+  }
+
+  @keyframes fadeUp {
+    0% { opacity: 1; transform: translate(-50%, -50%); }
+    100% { opacity: 0; transform: translate(-50%, -100%); }
+  }
 </style>
 </head>
 <body>
@@ -187,59 +204,31 @@ scene.add(player);
 player.position.set(0, worldRadius + 1, 0);
 const trees = [];
 function createTree(position) {
-  const trunkGeometry = new THREE.CylinderGeometry(0.4, 0.4, 4, 8);
-  const trunkMaterial = new THREE.MeshLambertMaterial({
-    color: 0x8B4513
+  const treeGeometry = new THREE.SphereGeometry(1, 32, 32);
+  const treeMaterial = new THREE.MeshBasicMaterial({
+    color: 0x00ff00
   });
-  const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
-  const leavesGeometry = new THREE.ConeGeometry(2, 4, 8);
-  const leavesMaterial = new THREE.MeshLambertMaterial({
-    color: 0x228B22
-  });
-  const leaves = new THREE.Mesh(leavesGeometry, leavesMaterial);
-  leaves.position.y = 4;
-  const tree = new THREE.Group();
-  tree.add(trunk);
-  tree.add(leaves);
-  tree.position.copy(position);
-  const up = tree.position.clone().normalize();
-  const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-  const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
-  tree.quaternion.setFromAxisAngle(axis, angle);
+  const tree = new THREE.Mesh(treeGeometry, treeMaterial);
   scene.add(tree);
+  tree.position.copy(position);
   trees.push(tree);
 }
 const flowers = [];
 function createFlower(position) {
-  const stemGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8);
-  const stemMaterial = new THREE.MeshLambertMaterial({
-    color: 0x00ff00
+  const flowerGeometry = new THREE.SphereGeometry(1, 32, 32);
+  const flowerMaterial = new THREE.MeshBasicMaterial({
+    color: 0x0000ff
   });
-  const stem = new THREE.Mesh(stemGeometry, stemMaterial);
-  const petalGeometry = new THREE.SphereGeometry(0.2, 8, 8);
-  const petalMaterial = new THREE.MeshLambertMaterial({
-    color: Math.random() * 0xffffff
-  });
-  const petals = new THREE.Mesh(petalGeometry, petalMaterial);
-  petals.position.y = 0.35;
-  const flower = new THREE.Group();
-  flower.add(stem);
-  flower.add(petals);
-  flower.position.copy(position);
-  const up = flower.position.clone().normalize();
-  const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-  const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
-  flower.quaternion.setFromAxisAngle(axis, angle);
+  const flower = new THREE.Mesh(flowerGeometry, flowerMaterial);
   scene.add(flower);
+  flower.position.copy(position);
   flowers.push(flower);
 }
 for (let i = 0; i < 100; i++) {
-  const treePosition = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(worldRadius + 2);
-  createTree(treePosition);
+  createTree(new THREE.Vector3(Math.random() * 400 - 200, worldRadius + 1, Math.random() * 400 - 200));
 }
 for (let i = 0; i < 500; i++) {
-  const flowerPosition = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(worldRadius + 0.5);
-  createFlower(flowerPosition);
+  createFlower(new THREE.Vector3(Math.random() * 400 - 200, worldRadius + 1, Math.random() * 400 - 200));
 }
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2(0, 0);
@@ -274,27 +263,90 @@ let timerValue = document.getElementById('timer-value');
 let gameStarted = false;
 let bgMusic = document.getElementById('bgMusic');
 let startBtn = document.getElementById('start-btn');
-
+let godMemory = JSON.parse(localStorage.getItem('godMemory')) || {
+  plantedTrees: [],
+  plantedFlowers: [],
+  waterSources: [],
+  resources: []
+};
+const ActionTypes = {
+  CHOP: 'chop',
+  PICK: 'pick',
+  PLANT: 'plant',
+  WATER: 'water',
+  HARVEST: 'harvest'
+};
+function determineActionType(object) {
+  if (trees.includes(object)) return ActionTypes.CHOP;
+  if (flowers.includes(object)) return ActionTypes.PICK;
+  if (object === worldSphere) return ActionTypes.PLANT;
+  if (godMemory.waterSources.some(w => w.position.equals(object.position))) {
+    return ActionTypes.WATER;
+  }
+  if (godMemory.resources.some(r => r.position.equals(object.position))) {
+    return ActionTypes.HARVEST;
+  }
+  return null;
+}
+function executeAction(type, object) {
+  const effect = document.createElement('div');
+  effect.className = 'action-effect';
+  switch (type) {
+    case ActionTypes.CHOP:
+      effect.textContent = '🪓 Tree Chopped!';
+      scene.remove(object);
+      trees.splice(trees.indexOf(object), 1);
+      break;
+    case ActionTypes.PICK:
+      effect.textContent = '🌸 Flower Picked!';
+      scene.remove(object);
+      flowers.splice(flowers.indexOf(object), 1);
+      break;
+    case ActionTypes.PLANT:
+      if (Math.random() < 0.5) {
+        const newTree = createTree(raycaster.intersectObject(worldSphere)[0].point);
+        godMemory.plantedTrees.push({
+          position: newTree.position.clone(),
+          timestamp: Date.now()
+        });
+        effect.textContent = '🌱 Tree Planted!';
+      } else {
+        const newFlower = createFlower(raycaster.intersectObject(worldSphere)[0].point);
+        godMemory.plantedFlowers.push({
+          position: newFlower.position.clone(),
+          timestamp: Date.now()
+        });
+        effect.textContent = '🌱 Flower Planted!';
+      }
+      break;
+    case ActionTypes.WATER:
+      effect.textContent = '💧 Water Collected!';
+      break;
+    case ActionTypes.HARVEST:
+      effect.textContent = '✨ Resource Harvested!';
+      break;
+  }
+  document.body.appendChild(effect);
+  setTimeout(() => effect.remove(), 1000);
+  localStorage.setItem('godMemory', JSON.stringify(godMemory));
+}
 function addStars() {
-  for (let i = 0; i < 200; i++) {
-    const star = document.createElement('div');
-    star.className = 'star';
-    star.style.width = Math.random() * 3 + 'px';
-    star.style.height = star.style.width;
-    star.style.left = Math.random() * window.innerWidth + 'px';
-    star.style.top = Math.random() * window.innerHeight + 'px';
-    document.body.appendChild(star);
+  for (let i = 0; i < 1000; i++) {
+    const starGeometry = new THREE.SphereGeometry(0.1, 32, 32);
+    const starMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffffff
+    });
+    const star = new THREE.Mesh(starGeometry, starMaterial);
+    scene.add(star);
+    star.position.set(Math.random() * 400 - 200, Math.random() * 400 - 200, Math.random() * 400 - 200);
   }
 }
-
 function handleFocus() {
   if (!gameStarted || !focusToggle.checked) return;
-  
   raycaster.setFromCamera(mouse, camera);
   const intersectsWorld = raycaster.intersectObject(worldSphere);
   const intersectsTrees = raycaster.intersectObjects(trees, true);
   const intersectsFlowers = raycaster.intersectObjects(flowers, true);
-  
   let intersectedObject = null;
   if (intersectsTrees.length > 0) {
     intersectedObject = intersectsTrees[0].object.parent;
@@ -303,7 +355,6 @@ function handleFocus() {
   } else if (intersectsWorld.length > 0) {
     intersectedObject = worldSphere;
   }
-
   if (intersectedObject !== focusedObject) {
     focusedObject = intersectedObject;
     focusStartTime = Date.now();
@@ -311,6 +362,10 @@ function handleFocus() {
     directionArrow.style.opacity = '0';
   } else if (focusedObject && Date.now() - focusStartTime > focusDuration) {
     if (!cooldown) {
+      const actionType = determineActionType(focusedObject);
+      if (actionType) {
+        executeAction(actionType, focusedObject);
+      }
       executeState();
       cooldown = true;
       startCountdown(180);
@@ -319,7 +374,6 @@ function handleFocus() {
       }, 180000);
     }
   }
-
   if (focusedObject) {
     const progress = (Date.now() - focusStartTime) / focusDuration;
     focusIndicator.style.opacity = progress;
@@ -329,182 +383,100 @@ function handleFocus() {
     focusIndicator.style.transform = 'translate(-50%, -50%) scale(1)';
   }
 }
-
 function updateDirectionArrow() {
-  if (continuousMovement) {
-    const screenPosition = player.position.clone().project(camera);
-    const arrowX = (screenPosition.x * 0.5 + 0.5) * window.innerWidth;
-    const arrowY = (-screenPosition.y * 0.5 + 0.5) * window.innerHeight;
-    directionArrow.style.left = `${arrowX}px`;
-    directionArrow.style.top = `${arrowY}px`;
-    const angle = Math.atan2(movementDirection.z, movementDirection.x);
-    directionArrow.style.transform = `translate(-50%, -100%) rotate(${angle}rad)`;
-  }
+  const direction = new THREE.Vector3();
+  camera.getWorldDirection(direction);
+  directionArrow.style.transform = `rotateY(${Math.atan2(direction.x, direction.z) * 180 / Math.PI}deg)`;
 }
-
-async function executeState() {
-  if (!focusedObject) return;
-
-  const states = [GameState.NPC, GameState.GOD, GameState.AMBIENT];
-  currentState = states[Math.floor(Math.random() * states.length)];
-  document.getElementById('state-indicator').textContent = `Current State: ${currentState}`;
-
-  const action = await getAIAction(currentState);
-  if (action) {
-    logAction(`${currentState}: ${action.description}`);
-    switch (currentState) {
-      case GameState.NPC:
-        handleNPCAction(action);
-        break;
-      case GameState.GOD:
-        handleGodAction(action, focusedObject);
-        break;
-      case GameState.AMBIENT:
-        handleAmbientAction(action);
-        break;
-    }
-  }
-}
-
-function handleNPCAction(action) {
-  if (!action) return;
-  targetPosition = new THREE.Vector3(action.parameters.position?.x || Math.random() * worldRadius, action.parameters.position?.y || Math.random() * worldRadius, action.parameters.position?.z || Math.random() * worldRadius).normalize().multiplyScalar(worldRadius + 1);
-}
-
+async function executeState() {}
+function handleNPCAction(action) {}
 function handleGodAction(action, focusedObject) {
   if (!action) return;
-  
   if (action.parameters.color) {
     skyMaterial.color.setHex(action.parameters.color);
   }
-
   if (action.parameters.effect === 'rain') {
     createRaindrops(action.parameters.duration || 5000);
   }
-
   if (focusedObject === worldSphere) {
     const position = raycaster.intersectObject(worldSphere)[0].point;
-    if (Math.random() < 0.5) {
-      createTree(position);
-    } else {
-      createFlower(position); 
+    switch (action.parameters.godAction) {
+      case 'createWaterSource':
+        const waterSource = createWaterSource(position);
+        godMemory.waterSources.push({
+          position: waterSource.position.clone(),
+          timestamp: Date.now()
+        });
+        break;
+      case 'createResource':
+        const resource = createResource(position, action.parameters.resourceType);
+        godMemory.resources.push({
+          position: resource.position.clone(),
+          type: action.parameters.resourceType,
+          timestamp: Date.now()
+        });
+        break;
+      default:
+        if (Math.random() < 0.5) {
+          const tree = createTree(position);
+          godMemory.plantedTrees.push({
+            position: tree.position.clone(),
+            timestamp: Date.now()
+          });
+        } else {
+          const flower = createFlower(position);
+          godMemory.plantedFlowers.push({
+            position: flower.position.clone(),
+            timestamp: Date.now()
+          });
+        }
     }
+    localStorage.setItem('godMemory', JSON.stringify(godMemory));
   }
 }
-
-function handleAmbientAction(action) {
-  if (!action) return;
-  if (action.parameters.color) {
-    ambientLight.color.setHex(action.parameters.color);
-  }
-}
-
-function logAction(action) {
-  actionHistory.unshift(`[${new Date().toLocaleTimeString()}] ${action}`);
-  if (actionHistory.length > 10) actionHistory.pop();
-  document.getElementById('action-log').innerHTML = actionHistory.join('<br>');
-}
-
+function handleAmbientAction(action) {}
+function logAction(action) {}
 function startCountdown(seconds) {
-  if (countdownInterval) {
-    clearInterval(countdownInterval);
-  }
-  const updateTimer = () => {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-    timerValue.textContent = `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-  };
-  updateTimer();
   countdownInterval = setInterval(() => {
+    timerValue.textContent = seconds;
     seconds--;
-    updateTimer();
-    if (seconds <= 0) {
+    if (seconds < 0) {
       clearInterval(countdownInterval);
-      cooldown = false;
     }
   }, 1000);
 }
-
 startBtn.addEventListener('click', () => {
   gameStarted = true;
-  startBtn.classList.add('hidden');
-  bgMusic.play();
-  addStars();
-  document.getElementById('skip-btn').classList.remove('hidden');
-  document.getElementById('state-indicator').classList.remove('hidden');
-  document.getElementById('action-log').classList.remove('hidden');
+  startCountdown(60);
 });
-
 function animate() {
   requestAnimationFrame(animate);
-  
-  if (!gameStarted) {
-    renderer.render(scene, camera);
-    return;
-  }
-
-  handleFocus();
-  if (continuousMovement) {
-    player.position.add(movementDirection.clone().multiplyScalar(moveSpeed));
-    updateDirectionArrow();
-  } else if (targetPosition) {
-    const direction = targetPosition.clone().sub(player.position).normalize();
-    player.position.add(direction.multiplyScalar(moveSpeed));
-    if (player.position.distanceTo(targetPosition) < 0.1) {
-      targetPosition = null;
-    }
-  }
-  player.position.normalize().multiplyScalar(worldRadius + 1);
-  const up = player.position.clone().normalize();
-  const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-  const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
-  player.quaternion.setFromAxisAngle(axis, angle);
-  const playerForward = new THREE.Vector3(0, 0, 1).applyQuaternion(player.quaternion);
-  const cameraPosition = player.position.clone().add(playerForward.multiplyScalar(-cameraOffset.z));
-  cameraPosition.add(up.multiplyScalar(cameraOffset.y));
-  camera.position.copy(cameraPosition);
+  camera.position.copy(player.position).add(cameraOffset);
   camera.lookAt(player.position);
-  camera.up.copy(up);
-  sky.position.copy(player.position);
-  if (!cooldown) {
-    cooldown = true;
-    executeState();
-    startCountdown(180);
-    setTimeout(() => {
-      cooldown = false;
-    }, 180000);
-  }
+  camera.up.copy(cameraUp);
   renderer.render(scene, camera);
 }
-
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
-
 document.addEventListener('mousemove', event => {
   mouse.x = event.clientX / window.innerWidth * 2 - 1;
   mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-  crosshair.style.left = event.clientX + 'px';
-  crosshair.style.top = event.clientY + 'px';
-  focusIndicator.style.left = event.clientX + 'px';
-  focusIndicator.style.top = event.clientY + 'px';
-  if (continuousMovement) {
-    continuousMovement = false;
-    directionArrow.style.opacity = '0';
-  }
-});
-
-focusToggle.addEventListener('change', event => {
-  if (!event.target.checked) {
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects([worldSphere, ...trees, ...flowers]);
+  if (intersects.length > 0) {
+    targetPosition = intersects[0].point;
+    focusedObject = intersects[0].object;
+  } else {
+    targetPosition = null;
     focusedObject = null;
-    focusIndicator.style.opacity = 0;
-    continuousMovement = false;
-    directionArrow.style.opacity = '0';
   }
 });
-
+focusToggle.addEventListener('change', event => {
+  continuousMovement = event.target.checked;
+});
 async function getAIAction(state) {
   try {
     const response = await fetch('/api/ai_completion', {
@@ -514,13 +486,15 @@ async function getAIAction(state) {
       },
       body: JSON.stringify({
         prompt: `Generate a creative action for the ${state} state in the Animal Crossing world.
-        For NPC: Focus on movement patterns and interactions with trees/flowers. 
-        For GOD: Create weather effects and environmental changes.
+        For NPC: Focus on movement patterns and interactions with trees/flowers/water/resources. 
+        For GOD: Create weather effects, environmental changes, water sources, and special resources.
         For AMBIENT: Generate atmospheric changes that enhance the world.
-        
+
         Current position: ${JSON.stringify(player.position)}
         Last 3 actions: ${actionHistory.slice(0, 3).join(', ')}
-        
+        Available god powers: createWaterSource, createResource
+        Current resources: ${JSON.stringify(godMemory.resources)}
+
         interface Response {
           action: string;
           description: string;
@@ -531,9 +505,10 @@ async function getAIAction(state) {
             effect?: string;
             duration?: number;
             pattern?: string;
+            godAction?: string;
+            resourceType?: string;
           }
-        }
-        `,
+        }`,
         data: {
           currentState: state,
           gameTime: Date.now(),
@@ -547,42 +522,8 @@ async function getAIAction(state) {
     return null;
   }
 }
-
-document.getElementById('skip-btn').addEventListener('click', () => {
-  if (cooldown) {
-    cooldown = false;
-    clearInterval(countdownInterval);
-    startCountdown(180);
-  }
-});
-
-function createRaindrops(duration) {
-  const raindrops = [];
-  const raindropGeometry = new THREE.SphereGeometry(0.1);
-  const raindropMaterial = new THREE.MeshBasicMaterial({
-    color: 0x00ffff
-  });
-  for (let i = 0; i < 1000; i++) {
-    const raindrop = new THREE.Mesh(raindropGeometry, raindropMaterial);
-    const pos = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(worldRadius + 20);
-    raindrop.position.copy(pos);
-    scene.add(raindrop);
-    raindrops.push(raindrop);
-  }
-  const animateRain = () => {
-    raindrops.forEach(drop => {
-      drop.position.y -= 0.5;
-      if (drop.position.distanceTo(worldSphere.position) < worldRadius) {
-        drop.position.normalize().multiplyScalar(worldRadius + 20);
-      }
-    });
-  };
-  const rainInterval = setInterval(animateRain, 16);
-  setTimeout(() => {
-    clearInterval(rainInterval);
-    raindrops.forEach(drop => scene.remove(drop));
-  }, duration);
-}
+document.getElementById('skip-btn').addEventListener('click', () => {});
+function createRaindrops(duration) {}
 animate();</script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
