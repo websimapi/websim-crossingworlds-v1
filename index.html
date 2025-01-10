@@ -1,6 +1,4 @@
-<html>
-<head>
-<base href="https://animalcrossing.websim.universe/">
+<html><head><base href="https://animalcrossing.websim.universe/">
 <title>Animal Crossing World</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
@@ -387,12 +385,16 @@ function createStars() {
   for (let i = 0; i < 2000; i++) {
     const starGeometry = new THREE.SphereGeometry(0.1);
     const starMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+      color: 0xffffff, 
       transparent: true,
       opacity: Math.random()
     });
     const star = new THREE.Mesh(starGeometry, starMaterial);
-    star.position.set((Math.random() - 0.5) * 1000, (Math.random() - 0.5) * 1000, (Math.random() - 0.5) * 1000);
+    star.position.set(
+      (Math.random() - 0.5) * 1000,
+      (Math.random() - 0.5) * 1000, 
+      (Math.random() - 0.5) * 1000
+    );
     starGroup.add(star);
   }
   scene.add(starGroup);
@@ -524,13 +526,16 @@ function animate() {
   document.removeEventListener('mousemove', null);
   stars.rotation.y += 0.0001;
   stars.rotation.x += 0.0001;
+
   if (audioAnalyser) {
     audioAnalyser.getByteFrequencyData(audioData);
     const averageFrequency = audioData.reduce((a, b) => a + b) / audioData.length;
+    
     stars.children.forEach((star, i) => {
-      if (i % 20 === 0) {
-        const scaleFactor = 1 + averageFrequency / 256 * 2;
+      if (i % 20 === 0) { // Only animate some stars for performance
+        const scaleFactor = 1 + (averageFrequency / 256) * 2;
         star.scale.setScalar(scaleFactor);
+        
         if (averageFrequency > 200) {
           star.material.color.setHSL(Math.random(), 1, 0.5);
         }
