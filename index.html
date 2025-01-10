@@ -1,4 +1,7 @@
-<html><head><base href="https://animalcrossing.websim.universe/"><title>Animal Crossing World</title>
+<html>
+<head>
+<base href="https://animalcrossing.websim.universe/">
+<title>Animal Crossing World</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
   body { margin: 0; overflow: hidden; }
@@ -49,6 +52,49 @@
     transition: opacity 0.3s ease;
     pointer-events: none;
   }
+  #skip-btn {
+    position: fixed;
+    top: 60px; 
+    right: 10px;
+    background: rgba(255, 255, 255, 0.7);
+    padding: 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: Arial, sans-serif;
+    opacity: 0.8;
+    transition: opacity 0.3s;
+  }
+
+  #skip-btn:hover {
+    opacity: 1;
+  }
+
+  #state-indicator {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    padding: 10px;
+    background: rgba(255, 255, 255, 0.7);
+    border-radius: 5px;
+    font-family: Arial, sans-serif;
+  }
+
+  #action-log {
+    position: fixed;
+    bottom: 10px;
+    left: 10px;
+    padding: 10px;
+    background: rgba(255, 255, 255, 0.7);
+    border-radius: 5px;
+    max-width: 300px;
+    max-height: 150px;
+    overflow-y: auto;
+    font-family: Arial, sans-serif;
+    font-size: 0.9em;
+  }
 </style>
 </head>
 <body>
@@ -59,311 +105,389 @@
   <label id="toggleLabel" for="focusToggle">Focus to Move:</label>
   <input type="checkbox" id="focusToggle" checked>
 </div>
-<script>
-  // Set up the scene, camera, and renderer
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  document.body.appendChild(renderer.domElement);
-
-  // Create the world sphere
-  const worldRadius = 200;
-  const worldGeometry = new THREE.SphereGeometry(worldRadius, 128, 128);
-  const worldMaterial = new THREE.MeshLambertMaterial({ color: 0x8cff66 });
-  const worldSphere = new THREE.Mesh(worldGeometry, worldMaterial);
-  scene.add(worldSphere);
-
-  // Add sky
-  const skyGeometry = new THREE.SphereGeometry(worldRadius * 3, 64, 64);
-  const skyTexture = new THREE.TextureLoader().load('https://file.garden/ZqlPD_lCAw7JEP5n/sky_texture.jpg');
-  const skyMaterial = new THREE.MeshBasicMaterial({ map: skyTexture, side: THREE.BackSide });
-  const sky = new THREE.Mesh(skyGeometry, skyMaterial);
-  scene.add(sky);
-
-  // Add ambient light
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
-  scene.add(ambientLight);
-
-  // Add directional light
-  const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-  directionalLight.position.set(1, 1, 1);
-  scene.add(directionalLight);
-
-  // Create a placeholder player
-  const playerGeometry = new THREE.BoxGeometry(1, 2, 1);
-  const playerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
-  const player = new THREE.Mesh(playerGeometry, playerMaterial);
-  scene.add(player);
-
-  // Set initial player position
-  player.position.set(0, worldRadius + 1, 0);
-
-  // Create trees
-  const trees = [];
-  function createTree(position) {
-    const trunkGeometry = new THREE.CylinderGeometry(0.4, 0.4, 4, 8);
-    const trunkMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
-    const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
-
-    const leavesGeometry = new THREE.ConeGeometry(2, 4, 8);
-    const leavesMaterial = new THREE.MeshLambertMaterial({ color: 0x228B22 });
-    const leaves = new THREE.Mesh(leavesGeometry, leavesMaterial);
-    leaves.position.y = 4;
-
-    const tree = new THREE.Group();
-    tree.add(trunk);
-    tree.add(leaves);
-    tree.position.copy(position);
-
-    // Rotate tree to stand on sphere
-    const up = tree.position.clone().normalize();
-    const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-    const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
-    tree.quaternion.setFromAxisAngle(axis, angle);
-
-    scene.add(tree);
-    trees.push(tree);
+<div id="state-indicator">Current State: Initializing...</div>
+<div id="action-log">Action Log:</div>
+<button id="skip-btn">Skip Cooldown (<span id="timer-value">3:00</span>)</button>
+<script>const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+const renderer = new THREE.WebGLRenderer({
+  antialias: true
+});
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+const worldRadius = 200;
+const worldGeometry = new THREE.SphereGeometry(worldRadius, 128, 128);
+const worldMaterial = new THREE.MeshLambertMaterial({
+  color: 0x8cff66
+});
+const worldSphere = new THREE.Mesh(worldGeometry, worldMaterial);
+scene.add(worldSphere);
+const skyGeometry = new THREE.SphereGeometry(worldRadius * 3, 64, 64);
+const skyTexture = new THREE.TextureLoader().load('https://file.garden/ZqlPD_lCAw7JEP5n/sky_texture.jpg');
+const skyMaterial = new THREE.MeshBasicMaterial({
+  map: skyTexture,
+  side: THREE.BackSide
+});
+const sky = new THREE.Mesh(skyGeometry, skyMaterial);
+scene.add(sky);
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+scene.add(ambientLight);
+const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+directionalLight.position.set(1, 1, 1);
+scene.add(directionalLight);
+const playerGeometry = new THREE.BoxGeometry(1, 2, 1);
+const playerMaterial = new THREE.MeshBasicMaterial({
+  color: 0xff0000
+});
+const player = new THREE.Mesh(playerGeometry, playerMaterial);
+scene.add(player);
+player.position.set(0, worldRadius + 1, 0);
+const trees = [];
+function createTree(position) {
+  const trunkGeometry = new THREE.CylinderGeometry(0.4, 0.4, 4, 8);
+  const trunkMaterial = new THREE.MeshLambertMaterial({
+    color: 0x8B4513
+  });
+  const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+  const leavesGeometry = new THREE.ConeGeometry(2, 4, 8);
+  const leavesMaterial = new THREE.MeshLambertMaterial({
+    color: 0x228B22
+  });
+  const leaves = new THREE.Mesh(leavesGeometry, leavesMaterial);
+  leaves.position.y = 4;
+  const tree = new THREE.Group();
+  tree.add(trunk);
+  tree.add(leaves);
+  tree.position.copy(position);
+  const up = tree.position.clone().normalize();
+  const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+  const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
+  tree.quaternion.setFromAxisAngle(axis, angle);
+  scene.add(tree);
+  trees.push(tree);
+}
+const flowers = [];
+function createFlower(position) {
+  const stemGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8);
+  const stemMaterial = new THREE.MeshLambertMaterial({
+    color: 0x00ff00
+  });
+  const stem = new THREE.Mesh(stemGeometry, stemMaterial);
+  const petalGeometry = new THREE.SphereGeometry(0.2, 8, 8);
+  const petalMaterial = new THREE.MeshLambertMaterial({
+    color: Math.random() * 0xffffff
+  });
+  const petals = new THREE.Mesh(petalGeometry, petalMaterial);
+  petals.position.y = 0.35;
+  const flower = new THREE.Group();
+  flower.add(stem);
+  flower.add(petals);
+  flower.position.copy(position);
+  const up = flower.position.clone().normalize();
+  const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+  const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
+  flower.quaternion.setFromAxisAngle(axis, angle);
+  scene.add(flower);
+  flowers.push(flower);
+}
+for (let i = 0; i < 100; i++) {
+  const treePosition = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(worldRadius + 2);
+  createTree(treePosition);
+}
+for (let i = 0; i < 500; i++) {
+  const flowerPosition = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(worldRadius + 0.5);
+  createFlower(flowerPosition);
+}
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2(0, 0);
+let targetPosition = null;
+const moveSpeed = 0.2;
+const cameraOffset = new THREE.Vector3(0, 10, 20);
+const cameraUp = new THREE.Vector3(0, 1, 0);
+const listener = new THREE.AudioListener();
+camera.add(listener);
+const sound = new THREE.Audio(listener);
+const audioLoader = new THREE.AudioLoader();
+let audioPlayed = false;
+let focusStartTime = 0;
+let focusedObject = null;
+const focusDuration = 3000;
+let continuousMovement = false;
+let movementDirection = new THREE.Vector3();
+const crosshair = document.getElementById('crosshair');
+const focusIndicator = document.getElementById('focusIndicator');
+const focusToggle = document.getElementById('focusToggle');
+const directionArrow = document.getElementById('directionArrow');
+const GameState = {
+  NPC: 'NPC',
+  GOD: 'GOD',
+  AMBIENT: 'AMBIENT'
+};
+let currentState = null;
+let cooldown = false;
+let actionHistory = [];
+let countdownInterval = null;
+let timerValue = document.getElementById('timer-value');
+function handleFocus() {
+  if (!focusToggle.checked) return;
+  raycaster.setFromCamera(mouse, camera);
+  const intersectsWorld = raycaster.intersectObject(worldSphere);
+  const intersectsTrees = raycaster.intersectObjects(trees, true);
+  const intersectsFlowers = raycaster.intersectObjects(flowers, true);
+  let intersectedObject = null;
+  if (intersectsTrees.length > 0) {
+    intersectedObject = intersectsTrees[0].object.parent;
+  } else if (intersectsFlowers.length > 0) {
+    intersectedObject = intersectsFlowers[0].object.parent;
+  } else if (intersectsWorld.length > 0) {
+    intersectedObject = worldSphere;
   }
-
-  // Create flowers
-  const flowers = [];
-  function createFlower(position) {
-    const stemGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8);
-    const stemMaterial = new THREE.MeshLambertMaterial({ color: 0x00ff00 });
-    const stem = new THREE.Mesh(stemGeometry, stemMaterial);
-
-    const petalGeometry = new THREE.SphereGeometry(0.2, 8, 8);
-    const petalMaterial = new THREE.MeshLambertMaterial({ color: Math.random() * 0xffffff });
-    const petals = new THREE.Mesh(petalGeometry, petalMaterial);
-    petals.position.y = 0.35;
-
-    const flower = new THREE.Group();
-    flower.add(stem);
-    flower.add(petals);
-    flower.position.copy(position);
-
-    // Rotate flower to stand on sphere
-    const up = flower.position.clone().normalize();
-    const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-    const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
-    flower.quaternion.setFromAxisAngle(axis, angle);
-
-    scene.add(flower);
-    flowers.push(flower);
-  }
-
-  // Add trees and flowers
-  for (let i = 0; i < 100; i++) {
-    const treePosition = new THREE.Vector3(
-      Math.random() - 0.5,
-      Math.random() - 0.5,
-      Math.random() - 0.5
-    ).normalize().multiplyScalar(worldRadius + 2);
-    createTree(treePosition);
-  }
-
-  for (let i = 0; i < 500; i++) {
-    const flowerPosition = new THREE.Vector3(
-      Math.random() - 0.5,
-      Math.random() - 0.5,
-      Math.random() - 0.5
-    ).normalize().multiplyScalar(worldRadius + 0.5);
-    createFlower(flowerPosition);
-  }
-
-  // Raycaster for focus-to-move
-  const raycaster = new THREE.Raycaster();
-  const mouse = new THREE.Vector2(0, 0);
-
-  // Player movement
-  let targetPosition = null;
-  const moveSpeed = 0.2;
-
-  // Camera settings
-  const cameraOffset = new THREE.Vector3(0, 10, 20);
-  const cameraUp = new THREE.Vector3(0, 1, 0);
-
-  // Audio
-  const listener = new THREE.AudioListener();
-  camera.add(listener);
-  const sound = new THREE.Audio(listener);
-  const audioLoader = new THREE.AudioLoader();
-  let audioPlayed = false;
-
-  // Focus-to-move variables
-  let focusStartTime = 0;
-  let focusedObject = null;
-  const focusDuration = 3000; // 3 seconds
-
-  // Continue movement variables
-  let continuousMovement = false;
-  let movementDirection = new THREE.Vector3();
-
-  // UI elements
-  const crosshair = document.getElementById('crosshair');
-  const focusIndicator = document.getElementById('focusIndicator');
-  const focusToggle = document.getElementById('focusToggle');
-  const directionArrow = document.getElementById('directionArrow');
-
-  // Handle focus
-  function handleFocus() {
-    if (!focusToggle.checked) return;
-
-    raycaster.setFromCamera(mouse, camera);
-    const intersectsWorld = raycaster.intersectObject(worldSphere);
-    const intersectsTrees = raycaster.intersectObjects(trees, true);
-    const intersectsFlowers = raycaster.intersectObjects(flowers, true);
-
-    let intersectedObject = null;
-
-    if (intersectsTrees.length > 0) {
-      intersectedObject = intersectsTrees[0].object.parent;
-    } else if (intersectsFlowers.length > 0) {
-      intersectedObject = intersectsFlowers[0].object.parent;
-    } else if (intersectsWorld.length > 0) {
-      intersectedObject = worldSphere;
-    }
-
-    if (intersectedObject !== focusedObject) {
-      focusedObject = intersectedObject;
-      focusStartTime = Date.now();
-      continuousMovement = false;
-      directionArrow.style.opacity = '0';
-    } else if (focusedObject && Date.now() - focusStartTime > focusDuration) {
-      if (focusedObject === worldSphere) {
-        targetPosition = intersectsWorld[0].point.normalize().multiplyScalar(worldRadius + 1);
-      } else {
-        targetPosition = focusedObject.position.clone().normalize().multiplyScalar(worldRadius + 1);
-      }
-      
-      // Set movement direction and start continuous movement
-      movementDirection = targetPosition.clone().sub(player.position).normalize();
-      continuousMovement = true;
-
-      // Show direction arrow
-      updateDirectionArrow();
-      directionArrow.style.opacity = '1';
-
-      focusedObject = null;
-
-      // Play audio on first movement
-      if (!audioPlayed) {
-        audioLoader.load('https://file.garden/ZqlPD_lCAw7JEP5n/sonauto-generation%20(2).wav', function(buffer) {
-          sound.setBuffer(buffer);
-          sound.setLoop(true);
-          sound.setVolume(0.5);
-          sound.play();
-        });
-        audioPlayed = true;
-      }
-    }
-
-    // Update focus indicator
-    if (focusedObject) {
-      const progress = (Date.now() - focusStartTime) / focusDuration;
-      focusIndicator.style.opacity = progress;
-      focusIndicator.style.transform = `translate(-50%, -50%) scale(${1 + progress * 0.5})`;
+  if (intersectedObject !== focusedObject) {
+    focusedObject = intersectedObject;
+    focusStartTime = Date.now();
+    continuousMovement = false;
+    directionArrow.style.opacity = '0';
+  } else if (focusedObject && Date.now() - focusStartTime > focusDuration) {
+    if (focusedObject === worldSphere) {
+      targetPosition = intersectsWorld[0].point.normalize().multiplyScalar(worldRadius + 1);
     } else {
-      focusIndicator.style.opacity = 0;
-      focusIndicator.style.transform = 'translate(-50%, -50%) scale(1)';
+      targetPosition = focusedObject.position.clone().normalize().multiplyScalar(worldRadius + 1);
+    }
+    movementDirection = targetPosition.clone().sub(player.position).normalize();
+    continuousMovement = true;
+    updateDirectionArrow();
+    directionArrow.style.opacity = '1';
+    focusedObject = null;
+    if (!audioPlayed) {
+      audioLoader.load('https://file.garden/ZqlPD_lCAw7JEP5n/sonauto-generation%20(2).wav', function (buffer) {
+        sound.setBuffer(buffer);
+        sound.setLoop(true);
+        sound.setVolume(0.5);
+        sound.play();
+      });
+      audioPlayed = true;
     }
   }
-
-  // Update direction arrow
-  function updateDirectionArrow() {
-    if (continuousMovement) {
-      const screenPosition = player.position.clone().project(camera);
-      const arrowX = (screenPosition.x * 0.5 + 0.5) * window.innerWidth;
-      const arrowY = (-screenPosition.y * 0.5 + 0.5) * window.innerHeight;
-
-      directionArrow.style.left = `${arrowX}px`;
-      directionArrow.style.top = `${arrowY}px`;
-
-      const angle = Math.atan2(movementDirection.z, movementDirection.x);
-      directionArrow.style.transform = `translate(-50%, -100%) rotate(${angle}rad)`;
+  if (focusedObject) {
+    const progress = (Date.now() - focusStartTime) / focusDuration;
+    focusIndicator.style.opacity = progress;
+    focusIndicator.style.transform = `translate(-50%, -50%) scale(${1 + progress * 0.5})`;
+  } else {
+    focusIndicator.style.opacity = 0;
+    focusIndicator.style.transform = 'translate(-50%, -50%) scale(1)';
+  }
+}
+function updateDirectionArrow() {
+  if (continuousMovement) {
+    const screenPosition = player.position.clone().project(camera);
+    const arrowX = (screenPosition.x * 0.5 + 0.5) * window.innerWidth;
+    const arrowY = (-screenPosition.y * 0.5 + 0.5) * window.innerHeight;
+    directionArrow.style.left = `${arrowX}px`;
+    directionArrow.style.top = `${arrowY}px`;
+    const angle = Math.atan2(movementDirection.z, movementDirection.x);
+    directionArrow.style.transform = `translate(-50%, -100%) rotate(${angle}rad)`;
+  }
+}
+function animate() {
+  requestAnimationFrame(animate);
+  handleFocus();
+  if (continuousMovement) {
+    player.position.add(movementDirection.clone().multiplyScalar(moveSpeed));
+    updateDirectionArrow();
+  } else if (targetPosition) {
+    const direction = targetPosition.clone().sub(player.position).normalize();
+    player.position.add(direction.multiplyScalar(moveSpeed));
+    if (player.position.distanceTo(targetPosition) < 0.1) {
+      targetPosition = null;
     }
   }
-
-  // Animation loop
-  function animate() {
-    requestAnimationFrame(animate);
-
-    handleFocus();
-
-    if (continuousMovement) {
-      player.position.add(movementDirection.clone().multiplyScalar(moveSpeed));
-      updateDirectionArrow();
-    } else if (targetPosition) {
-      const direction = targetPosition.clone().sub(player.position).normalize();
-      player.position.add(direction.multiplyScalar(moveSpeed));
-
-      if (player.position.distanceTo(targetPosition) < 0.1) {
-        targetPosition = null;
+  player.position.normalize().multiplyScalar(worldRadius + 1);
+  const up = player.position.clone().normalize();
+  const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+  const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
+  player.quaternion.setFromAxisAngle(axis, angle);
+  const playerForward = new THREE.Vector3(0, 0, 1).applyQuaternion(player.quaternion);
+  const cameraPosition = player.position.clone().add(playerForward.multiplyScalar(-cameraOffset.z));
+  cameraPosition.add(up.multiplyScalar(cameraOffset.y));
+  camera.position.copy(cameraPosition);
+  camera.lookAt(player.position);
+  camera.up.copy(up);
+  sky.position.copy(player.position);
+  if (!cooldown) {
+    cooldown = true;
+    executeState();
+    startCountdown(180);
+    setTimeout(() => {
+      cooldown = false;
+    }, 180000);
+  }
+  renderer.render(scene, camera);
+}
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+document.addEventListener('mousemove', event => {
+  mouse.x = event.clientX / window.innerWidth * 2 - 1;
+  mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+  crosshair.style.left = event.clientX + 'px';
+  crosshair.style.top = event.clientY + 'px';
+  focusIndicator.style.left = event.clientX + 'px';
+  focusIndicator.style.top = event.clientY + 'px';
+  if (continuousMovement) {
+    continuousMovement = false;
+    directionArrow.style.opacity = '0';
+  }
+});
+focusToggle.addEventListener('change', event => {
+  if (!event.target.checked) {
+    focusedObject = null;
+    focusIndicator.style.opacity = 0;
+    continuousMovement = false;
+    directionArrow.style.opacity = '0';
+  }
+});
+async function getAIAction(state) {
+  try {
+    const response = await fetch('/api/ai_completion', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        prompt: `Generate a creative action for the ${state} state in the Animal Crossing world.
+        For NPC: Focus on movement patterns and interactions with trees/flowers. 
+        For GOD: Create weather effects and environmental changes.
+        For AMBIENT: Generate atmospheric changes that enhance the world.
+        
+        Current position: ${JSON.stringify(player.position)}
+        Last 3 actions: ${actionHistory.slice(0, 3).join(', ')}
+        
+        interface Response {
+          action: string;
+          description: string;
+          parameters: {
+            position?: THREE.Vector3;
+            color?: string;
+            scale?: number;
+            effect?: string;
+            duration?: number;
+            pattern?: string;
+          }
+        }
+        `,
+        data: {
+          currentState: state,
+          gameTime: Date.now(),
+          previousActions: actionHistory
+        }
+      })
+    });
+    return await response.json();
+  } catch (error) {
+    console.error('AI Action Error:', error);
+    return null;
+  }
+}
+async function executeState() {
+  const states = [GameState.NPC, GameState.GOD, GameState.AMBIENT];
+  currentState = states[Math.floor(Math.random() * states.length)];
+  document.getElementById('state-indicator').textContent = `Current State: ${currentState}`;
+  const action = await getAIAction(currentState);
+  if (action) {
+    logAction(`${currentState}: ${action.description}`);
+    switch (currentState) {
+      case GameState.NPC:
+        handleNPCAction(action);
+        break;
+      case GameState.GOD:
+        handleGodAction(action);
+        break;
+      case GameState.AMBIENT:
+        handleAmbientAction(action);
+        break;
+    }
+  }
+}
+function handleNPCAction(action) {
+  if (!action) return;
+  targetPosition = new THREE.Vector3(action.parameters.position?.x || Math.random() * worldRadius, action.parameters.position?.y || Math.random() * worldRadius, action.parameters.position?.z || Math.random() * worldRadius).normalize().multiplyScalar(worldRadius + 1);
+}
+function handleGodAction(action) {
+  if (!action) return;
+  if (action.parameters.color) {
+    skyMaterial.color.setHex(action.parameters.color);
+  }
+  if (action.parameters.effect === 'rain') {
+    createRaindrops(action.parameters.duration || 5000);
+  }
+}
+function handleAmbientAction(action) {
+  if (!action) return;
+  if (action.parameters.color) {
+    ambientLight.color.setHex(action.parameters.color);
+  }
+}
+function logAction(action) {
+  actionHistory.unshift(`[${new Date().toLocaleTimeString()}] ${action}`);
+  if (actionHistory.length > 10) actionHistory.pop();
+  document.getElementById('action-log').innerHTML = actionHistory.join('<br>');
+}
+function startCountdown(seconds) {
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+  }
+  const updateTimer = () => {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    timerValue.textContent = `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+  };
+  updateTimer();
+  countdownInterval = setInterval(() => {
+    seconds--;
+    updateTimer();
+    if (seconds <= 0) {
+      clearInterval(countdownInterval);
+      cooldown = false;
+    }
+  }, 1000);
+}
+document.getElementById('skip-btn').addEventListener('click', () => {
+  if (cooldown) {
+    cooldown = false;
+    clearInterval(countdownInterval);
+    startCountdown(180);
+  }
+});
+function createRaindrops(duration) {
+  const raindrops = [];
+  const raindropGeometry = new THREE.SphereGeometry(0.1);
+  const raindropMaterial = new THREE.MeshBasicMaterial({
+    color: 0x00ffff
+  });
+  for (let i = 0; i < 1000; i++) {
+    const raindrop = new THREE.Mesh(raindropGeometry, raindropMaterial);
+    const pos = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(worldRadius + 20);
+    raindrop.position.copy(pos);
+    scene.add(raindrop);
+    raindrops.push(raindrop);
+  }
+  const animateRain = () => {
+    raindrops.forEach(drop => {
+      drop.position.y -= 0.5;
+      if (drop.position.distanceTo(worldSphere.position) < worldRadius) {
+        drop.position.normalize().multiplyScalar(worldRadius + 20);
       }
-    }
-
-    // Keep player on the sphere surface
-    player.position.normalize().multiplyScalar(worldRadius + 1);
-
-    // Rotate player to stand on sphere
-    const up = player.position.clone().normalize();
-    const axis = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-    const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
-    player.quaternion.setFromAxisAngle(axis, angle);
-
-    // Update camera position and orientation
-    const playerForward = new THREE.Vector3(0, 0, 1).applyQuaternion(player.quaternion);
-    const cameraPosition = player.position.clone().add(playerForward.multiplyScalar(-cameraOffset.z));
-    cameraPosition.add(up.multiplyScalar(cameraOffset.y));
-
-    camera.position.copy(cameraPosition);
-    camera.lookAt(player.position);
-    camera.up.copy(up);
-
-    // Ensure sky is always centered on the player
-    sky.position.copy(player.position);
-
-    // Render the scene
-    renderer.render(scene, camera);
-  }
-
-  animate();
-
-  // Handle window resizing
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
-
-  // Update mouse position and crosshair
-  document.addEventListener('mousemove', (event) => {
-    mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-
-    crosshair.style.left = event.clientX + 'px';
-    crosshair.style.top = event.clientY + 'px';
-
-    focusIndicator.style.left = event.clientX + 'px';
-    focusIndicator.style.top = event.clientY + 'px';
-
-    // Reset continuous movement when mouse moves
-    if (continuousMovement) {
-      continuousMovement = false;
-      directionArrow.style.opacity = '0';
-    }
-  });
-
-  // Handle focus toggle
-  focusToggle.addEventListener('change', (event) => {
-    if (!event.target.checked) {
-      focusedObject = null;
-      focusIndicator.style.opacity = 0;
-      continuousMovement = false;
-      directionArrow.style.opacity = '0';
-    }
-  });
-</script>
+    });
+  };
+  const rainInterval = setInterval(animateRain, 16);
+  setTimeout(() => {
+    clearInterval(rainInterval);
+    raindrops.forEach(drop => scene.remove(drop));
+  }, duration);
+}
+animate();</script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
-</body></html>
+</body>
+</html>
