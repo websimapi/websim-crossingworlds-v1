@@ -305,6 +305,11 @@ let cooldown = false;
 let actionHistory = [];
 let countdownInterval = null;
 let timerValue = document.getElementById('timer-value');
+let focusedObject = null;
+let focusStartTime = null;
+const focusDuration = 3000;
+let continuousMovement = false;
+let movementDirection = null;
 function handleFocus() {
   if (!focusToggle.checked) return;
   raycaster.setFromCamera(mouse, camera);
