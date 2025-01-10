@@ -1,6 +1,4 @@
-<html>
-<head>
-<base href="https://animalcrossing.websim.universe/">
+<html><head><base href="/">
 <title>Animal Crossing World</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
@@ -66,6 +64,7 @@
     font-family: Arial, sans-serif;
     opacity: 0.8;
     transition: opacity 0.3s;
+    display: none;
   }
 
   #skip-btn:hover {
@@ -80,6 +79,7 @@
     background: rgba(255, 255, 255, 0.7);
     border-radius: 5px;
     font-family: Arial, sans-serif;
+    display: none;
   }
 
   #action-log {
@@ -94,6 +94,45 @@
     overflow-y: auto;
     font-family: Arial, sans-serif;
     font-size: 0.9em;
+    display: none;
+  }
+  #start-btn {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255,255,255,0.2);
+    border: 2px solid rgba(255,255,255,0.3);
+    color: white;
+    padding: 20px 40px;
+    cursor: pointer;
+    border-radius: 30px;
+    font-size: 1.2em;
+    transition: all 0.3s;
+    z-index: 100;
+  }
+
+  #start-btn:hover {
+    background: rgba(255,255,255,0.3);
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+
+  .hidden {
+    display: none !important; 
+  }
+
+  .star {
+    position: absolute;
+    background: white;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: twinkle 3s infinite;
+  }
+
+  @keyframes twinkle {
+    0% { opacity: 0.3; }
+    50% { opacity: 1; }
+    100% { opacity: 0.3; }
   }
 </style>
 </head>
@@ -108,6 +147,10 @@
 <div id="state-indicator">Current State: Initializing...</div>
 <div id="action-log">Action Log:</div>
 <button id="skip-btn">Skip Cooldown (<span id="timer-value">3:00</span>)</button>
+<button id="start-btn">&#x25b6;&#xfe0f; Start Experience</button>
+<audio id="bgMusic" loop>
+  <source src="/lostbanger.wav" type="audio/wav">
+</audio>
 <script>const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
 const renderer = new THREE.WebGLRenderer({
@@ -228,12 +271,30 @@ let cooldown = false;
 let actionHistory = [];
 let countdownInterval = null;
 let timerValue = document.getElementById('timer-value');
+let gameStarted = false;
+let bgMusic = document.getElementById('bgMusic');
+let startBtn = document.getElementById('start-btn');
+
+function addStars() {
+  for (let i = 0; i < 200; i++) {
+    const star = document.createElement('div');
+    star.className = 'star';
+    star.style.width = Math.random() * 3 + 'px';
+    star.style.height = star.style.width;
+    star.style.left = Math.random() * window.innerWidth + 'px';
+    star.style.top = Math.random() * window.innerHeight + 'px';
+    document.body.appendChild(star);
+  }
+}
+
 function handleFocus() {
-  if (!focusToggle.checked) return;
+  if (!gameStarted || !focusToggle.checked) return;
+  
   raycaster.setFromCamera(mouse, camera);
   const intersectsWorld = raycaster.intersectObject(worldSphere);
   const intersectsTrees = raycaster.intersectObjects(trees, true);
   const intersectsFlowers = raycaster.intersectObjects(flowers, true);
+  
   let intersectedObject = null;
   if (intersectsTrees.length > 0) {
     intersectedObject = intersectsTrees[0].object.parent;
@@ -242,32 +303,23 @@ function handleFocus() {
   } else if (intersectsWorld.length > 0) {
     intersectedObject = worldSphere;
   }
+
   if (intersectedObject !== focusedObject) {
     focusedObject = intersectedObject;
     focusStartTime = Date.now();
     continuousMovement = false;
     directionArrow.style.opacity = '0';
   } else if (focusedObject && Date.now() - focusStartTime > focusDuration) {
-    if (focusedObject === worldSphere) {
-      targetPosition = intersectsWorld[0].point.normalize().multiplyScalar(worldRadius + 1);
-    } else {
-      targetPosition = focusedObject.position.clone().normalize().multiplyScalar(worldRadius + 1);
-    }
-    movementDirection = targetPosition.clone().sub(player.position).normalize();
-    continuousMovement = true;
-    updateDirectionArrow();
-    directionArrow.style.opacity = '1';
-    focusedObject = null;
-    if (!audioPlayed) {
-      audioLoader.load('https://file.garden/ZqlPD_lCAw7JEP5n/sonauto-generation%20(2).wav', function (buffer) {
-        sound.setBuffer(buffer);
-        sound.setLoop(true);
-        sound.setVolume(0.5);
-        sound.play();
-      });
-      audioPlayed = true;
+    if (!cooldown) {
+      executeState();
+      cooldown = true;
+      startCountdown(180);
+      setTimeout(() => {
+        cooldown = false;
+      }, 180000);
     }
   }
+
   if (focusedObject) {
     const progress = (Date.now() - focusStartTime) / focusDuration;
     focusIndicator.style.opacity = progress;
@@ -277,6 +329,7 @@ function handleFocus() {
     focusIndicator.style.transform = 'translate(-50%, -50%) scale(1)';
   }
 }
+
 function updateDirectionArrow() {
   if (continuousMovement) {
     const screenPosition = player.position.clone().project(camera);
@@ -288,8 +341,108 @@ function updateDirectionArrow() {
     directionArrow.style.transform = `translate(-50%, -100%) rotate(${angle}rad)`;
   }
 }
+
+async function executeState() {
+  if (!focusedObject) return;
+
+  const states = [GameState.NPC, GameState.GOD, GameState.AMBIENT];
+  currentState = states[Math.floor(Math.random() * states.length)];
+  document.getElementById('state-indicator').textContent = `Current State: ${currentState}`;
+
+  const action = await getAIAction(currentState);
+  if (action) {
+    logAction(`${currentState}: ${action.description}`);
+    switch (currentState) {
+      case GameState.NPC:
+        handleNPCAction(action);
+        break;
+      case GameState.GOD:
+        handleGodAction(action, focusedObject);
+        break;
+      case GameState.AMBIENT:
+        handleAmbientAction(action);
+        break;
+    }
+  }
+}
+
+function handleNPCAction(action) {
+  if (!action) return;
+  targetPosition = new THREE.Vector3(action.parameters.position?.x || Math.random() * worldRadius, action.parameters.position?.y || Math.random() * worldRadius, action.parameters.position?.z || Math.random() * worldRadius).normalize().multiplyScalar(worldRadius + 1);
+}
+
+function handleGodAction(action, focusedObject) {
+  if (!action) return;
+  
+  if (action.parameters.color) {
+    skyMaterial.color.setHex(action.parameters.color);
+  }
+
+  if (action.parameters.effect === 'rain') {
+    createRaindrops(action.parameters.duration || 5000);
+  }
+
+  if (focusedObject === worldSphere) {
+    const position = raycaster.intersectObject(worldSphere)[0].point;
+    if (Math.random() < 0.5) {
+      createTree(position);
+    } else {
+      createFlower(position); 
+    }
+  }
+}
+
+function handleAmbientAction(action) {
+  if (!action) return;
+  if (action.parameters.color) {
+    ambientLight.color.setHex(action.parameters.color);
+  }
+}
+
+function logAction(action) {
+  actionHistory.unshift(`[${new Date().toLocaleTimeString()}] ${action}`);
+  if (actionHistory.length > 10) actionHistory.pop();
+  document.getElementById('action-log').innerHTML = actionHistory.join('<br>');
+}
+
+function startCountdown(seconds) {
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+  }
+  const updateTimer = () => {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    timerValue.textContent = `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+  };
+  updateTimer();
+  countdownInterval = setInterval(() => {
+    seconds--;
+    updateTimer();
+    if (seconds <= 0) {
+      clearInterval(countdownInterval);
+      cooldown = false;
+    }
+  }, 1000);
+}
+
+startBtn.addEventListener('click', () => {
+  gameStarted = true;
+  startBtn.classList.add('hidden');
+  bgMusic.play();
+  addStars();
+  document.getElementById('skip-btn').classList.remove('hidden');
+  document.getElementById('state-indicator').classList.remove('hidden');
+  document.getElementById('action-log').classList.remove('hidden');
+});
+
 function animate() {
   requestAnimationFrame(animate);
+  
+  if (!gameStarted) {
+    renderer.render(scene, camera);
+    return;
+  }
+
   handleFocus();
   if (continuousMovement) {
     player.position.add(movementDirection.clone().multiplyScalar(moveSpeed));
@@ -323,11 +476,13 @@ function animate() {
   }
   renderer.render(scene, camera);
 }
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
 document.addEventListener('mousemove', event => {
   mouse.x = event.clientX / window.innerWidth * 2 - 1;
   mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
@@ -340,6 +495,7 @@ document.addEventListener('mousemove', event => {
     directionArrow.style.opacity = '0';
   }
 });
+
 focusToggle.addEventListener('change', event => {
   if (!event.target.checked) {
     focusedObject = null;
@@ -348,6 +504,7 @@ focusToggle.addEventListener('change', event => {
     directionArrow.style.opacity = '0';
   }
 });
+
 async function getAIAction(state) {
   try {
     const response = await fetch('/api/ai_completion', {
@@ -390,69 +547,7 @@ async function getAIAction(state) {
     return null;
   }
 }
-async function executeState() {
-  const states = [GameState.NPC, GameState.GOD, GameState.AMBIENT];
-  currentState = states[Math.floor(Math.random() * states.length)];
-  document.getElementById('state-indicator').textContent = `Current State: ${currentState}`;
-  const action = await getAIAction(currentState);
-  if (action) {
-    logAction(`${currentState}: ${action.description}`);
-    switch (currentState) {
-      case GameState.NPC:
-        handleNPCAction(action);
-        break;
-      case GameState.GOD:
-        handleGodAction(action);
-        break;
-      case GameState.AMBIENT:
-        handleAmbientAction(action);
-        break;
-    }
-  }
-}
-function handleNPCAction(action) {
-  if (!action) return;
-  targetPosition = new THREE.Vector3(action.parameters.position?.x || Math.random() * worldRadius, action.parameters.position?.y || Math.random() * worldRadius, action.parameters.position?.z || Math.random() * worldRadius).normalize().multiplyScalar(worldRadius + 1);
-}
-function handleGodAction(action) {
-  if (!action) return;
-  if (action.parameters.color) {
-    skyMaterial.color.setHex(action.parameters.color);
-  }
-  if (action.parameters.effect === 'rain') {
-    createRaindrops(action.parameters.duration || 5000);
-  }
-}
-function handleAmbientAction(action) {
-  if (!action) return;
-  if (action.parameters.color) {
-    ambientLight.color.setHex(action.parameters.color);
-  }
-}
-function logAction(action) {
-  actionHistory.unshift(`[${new Date().toLocaleTimeString()}] ${action}`);
-  if (actionHistory.length > 10) actionHistory.pop();
-  document.getElementById('action-log').innerHTML = actionHistory.join('<br>');
-}
-function startCountdown(seconds) {
-  if (countdownInterval) {
-    clearInterval(countdownInterval);
-  }
-  const updateTimer = () => {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-    timerValue.textContent = `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-  };
-  updateTimer();
-  countdownInterval = setInterval(() => {
-    seconds--;
-    updateTimer();
-    if (seconds <= 0) {
-      clearInterval(countdownInterval);
-      cooldown = false;
-    }
-  }, 1000);
-}
+
 document.getElementById('skip-btn').addEventListener('click', () => {
   if (cooldown) {
     cooldown = false;
@@ -460,6 +555,7 @@ document.getElementById('skip-btn').addEventListener('click', () => {
     startCountdown(180);
   }
 });
+
 function createRaindrops(duration) {
   const raindrops = [];
   const raindropGeometry = new THREE.SphereGeometry(0.1);
