@@ -426,6 +426,9 @@ let continuousMovement = false;
 let movementDirection = null;
 let isPaused = false;
 let remainingTime = 180;
+let audioContext = null;
+let audioAnalyser = null;
+let audioData = null;
 function handleFocus() {
   if (!focusToggle.checked) return;
   raycaster.setFromCamera(mouse, camera);
@@ -815,6 +818,13 @@ function startGame() {
   document.getElementById('action-log').classList.remove('hidden');
   const bgMusic = document.getElementById('bgMusic');
   bgMusic.play().catch(e => console.log('Audio playback failed:', e));
+  audioContext = new AudioContext();
+  audioAnalyser = audioContext.createAnalyser();
+  const source = audioContext.createMediaElementSource(bgMusic);
+  source.connect(audioAnalyser);
+  audioAnalyser.connect(audioContext.destination);
+  audioAnalyser.fftSize = 256;
+  audioData = new Uint8Array(audioAnalyser.frequencyBinCount);
   executeState();
   startCountdown(180);
 }
@@ -825,9 +835,15 @@ document.getElementById('pause-btn').addEventListener('click', () => {
   if (isPaused) {
     pauseBtn.classList.add('paused');
     document.getElementById('bgMusic').pause();
+    if (audioContext) {
+      audioContext.suspend();
+    }
   } else {
     pauseBtn.classList.remove('paused');
     document.getElementById('bgMusic').play().catch(e => console.log('Audio playback failed:', e));
+    if (audioContext) {
+      audioContext.resume();
+    }
   }
 });
 animate();</script>
