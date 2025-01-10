@@ -310,8 +310,12 @@ let continuousMovement = false;
 let movementDirection = null;
 let isPaused = false;
 let remainingTime = 180;
+let started = false;
+let isChopping = false;
+let activeChopTime = 0;
+let chopInterval;
 function handleFocus() {
-  if (!focusToggle.checked) return;
+  if (!focusToggle.checked || !started || isPaused) return;
   raycaster.setFromCamera(mouse, camera);
   const intersectsWorld = raycaster.intersectObject(worldSphere);
   const intersectsTrees = raycaster.intersectObjects(trees, true);
@@ -320,16 +324,16 @@ function handleFocus() {
   const intersectsBuildables = raycaster.intersectObjects(buildables, true);
   let intersectedObject = null;
   if (intersectsCollectibles.length > 0) {
-    intersectedObject = intersectsCollectibles[0].object.parent;
+    intersectedObject = intersectsCollectibles[0].object;
   } else if (intersectsBuildables.length > 0) {
-    intersectedObject = intersectsBuildables[0].object.parent;
+    intersectedObject = intersectsBuildables[0].object;
   } else if (intersectsTrees.length > 0) {
-    intersectedObject = intersectsTrees[0].object.parent;
-    if (!isChopping && targetPosition && player.position.distanceTo(intersectedObject.position) < 3) {
+    intersectedObject = intersectsTrees[0].object;
+    if (!isChopping && player.position.distanceTo(intersectedObject.position) < 3) {
       startChopping(intersectedObject);
     }
   } else if (intersectsFlowers.length > 0) {
-    intersectedObject = intersectsFlowers[0].object.parent;
+    intersectedObject = intersectsFlowers[0].object;
   } else if (intersectsWorld.length > 0) {
     intersectedObject = worldSphere;
   }
@@ -352,10 +356,10 @@ function handleFocus() {
   }
   if (focusedObject) {
     const progress = (Date.now() - focusStartTime) / focusDuration;
-    focusIndicator.style.opacity = progress;
+    focusIndicator.style.opacity = progress.toString();
     focusIndicator.style.transform = `translate(-50%, -50%) scale(${1 + progress * 0.5})`;
   } else {
-    focusIndicator.style.opacity = 0;
+    focusIndicator.style.opacity = '0';
     focusIndicator.style.transform = 'translate(-50%, -50%) scale(1)';
   }
 }
@@ -364,17 +368,10 @@ function animate() {
   requestAnimationFrame(animate);
   if (!started || isPaused) return;
   handleFocus();
-  if (continuousMovement) {
+  if (continuousMovement && movementDirection) {
     player.position.add(movementDirection.clone().multiplyScalar(moveSpeed));
     updateDirectionArrow();
   } else if (targetPosition) {
-    const direction = targetPosition.clone().sub(player.position).normalize();
-    player.position.add(direction.multiplyScalar(moveSpeed));
-    if (player.position.distanceTo(targetPosition) < 0.1) {
-      targetPosition = null;
-    }
-  }
-  if (isChopping && targetPosition) {
     const direction = targetPosition.clone().sub(player.position).normalize();
     player.position.add(direction.multiplyScalar(moveSpeed));
     if (player.position.distanceTo(targetPosition) < 0.1) {
@@ -387,8 +384,7 @@ function animate() {
   const angle = Math.acos(new THREE.Vector3(0, 1, 0).dot(up));
   player.quaternion.setFromAxisAngle(axis, angle);
   const playerForward = new THREE.Vector3(0, 0, 1).applyQuaternion(player.quaternion);
-  const cameraPosition = player.position.clone().add(playerForward.multiplyScalar(-cameraOffset.z));
-  cameraPosition.add(up.multiplyScalar(cameraOffset.y));
+  const cameraPosition = player.position.clone().add(playerForward.multiplyScalar(-cameraOffset.z)).add(up.multiplyScalar(cameraOffset.y));
   camera.position.copy(cameraPosition);
   camera.lookAt(player.position);
   camera.up.copy(up);
@@ -401,8 +397,6 @@ function animate() {
       cooldown = false;
     }, 180000);
   }
-  document.removeEventListener('click', null);
-  document.removeEventListener('mousemove', null);
   renderer.render(scene, camera);
 }
 window.addEventListener('resize', () => {
@@ -435,18 +429,20 @@ function logAction(action) {}
 function startCountdown(seconds) {}
 document.getElementById('skip-btn').addEventListener('click', () => {});
 function createRaindrops(duration) {}
-let started = false;
 function startGame() {
   started = true;
+  document.getElementById('start-btn').classList.add('hidden');
+  document.getElementById('state-indicator').classList.remove('hidden');
+  document.getElementById('action-log').classList.remove('hidden');
+  document.getElementById('skip-btn').classList.remove('hidden');
+  document.getElementById('pause-btn').classList.remove('hidden');
+  document.getElementById('bgMusic').play();
   animate();
 }
 document.getElementById('start-btn').addEventListener('click', startGame);
 document.getElementById('pause-btn').addEventListener('click', () => {
   isPaused = !isPaused;
 });
-let activeChopTime = 0;
-let isChopping = false;
-let chopInterval;
 const chopSound = document.getElementById('chopSound');
 const treeSound = document.getElementById('treeSound');
 function startChopping(tree) {
@@ -470,6 +466,7 @@ function startChopping(tree) {
 }
 function fellTree(tree) {
   isChopping = false;
+  clearInterval(chopInterval);
   treeSound.play();
   tree.traverse(child => {
     if (child.isMesh) {
