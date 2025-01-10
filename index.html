@@ -134,6 +134,30 @@
     display: none !important;
   }
 
+  #pause-btn {
+    position: fixed;
+    top: 110px;
+    right: 10px;
+    background: rgba(255, 255, 255, 0.7);
+    padding: 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: Arial, sans-serif;
+    opacity: 0.8;
+    transition: opacity 0.3s;
+  }
+
+  #pause-btn:hover {
+    opacity: 1;
+  }
+
+  #pause-btn.paused {
+    background: rgba(255, 0, 0, 0.7);
+  }
+
   @keyframes glow {
     0% { filter: drop-shadow(0 0 5px currentColor); }
     50% { filter: drop-shadow(0 0 15px currentColor); }
@@ -153,6 +177,7 @@
 <div id="state-indicator" class="hidden">Current State: Initializing...</div>
 <div id="action-log" class="hidden">Action Log:</div>
 <button id="skip-btn" class="hidden">Skip Cooldown (<span id="timer-value">3:00</span>)</button>
+<button id="pause-btn" class="hidden">&#x23ef;&#xfe0f; Play/Pause</button>
 <audio id="bgMusic" loop>
   <source src="/lostbanger.wav" type="audio/wav">
 </audio>
@@ -310,6 +335,8 @@ let focusStartTime = null;
 const focusDuration = 3000;
 let continuousMovement = false;
 let movementDirection = null;
+let isPaused = false;
+let remainingTime = 180;
 function handleFocus() {
   if (!focusToggle.checked) return;
   raycaster.setFromCamera(mouse, camera);
@@ -369,7 +396,7 @@ function updateDirectionArrow() {
 }
 function animate() {
   requestAnimationFrame(animate);
-  if (!started) return;
+  if (!started || isPaused) return;
   handleFocus();
   if (continuousMovement) {
     player.position.add(movementDirection.clone().multiplyScalar(moveSpeed));
@@ -550,18 +577,21 @@ function startCountdown(seconds) {
   if (countdownInterval) {
     clearInterval(countdownInterval);
   }
+  remainingTime = seconds;
   const updateTimer = () => {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
+    const minutes = Math.floor(remainingTime / 60);
+    const remainingSeconds = remainingTime % 60;
     timerValue.textContent = `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
   };
   updateTimer();
   countdownInterval = setInterval(() => {
-    seconds--;
-    updateTimer();
-    if (seconds <= 0) {
-      clearInterval(countdownInterval);
-      cooldown = false;
+    if (!isPaused) {
+      remainingTime--;
+      updateTimer();
+      if (remainingTime <= 0) {
+        clearInterval(countdownInterval);
+        cooldown = false;
+      }
     }
   }, 1000);
 }
@@ -605,6 +635,7 @@ function startGame() {
   started = true;
   document.getElementById('start-btn').classList.add('hidden');
   document.getElementById('skip-btn').classList.remove('hidden');
+  document.getElementById('pause-btn').classList.remove('hidden');
   document.getElementById('state-indicator').classList.remove('hidden');
   document.getElementById('action-log').classList.remove('hidden');
   const bgMusic = document.getElementById('bgMusic');
@@ -613,6 +644,17 @@ function startGame() {
   startCountdown(180);
 }
 document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('pause-btn').addEventListener('click', () => {
+  isPaused = !isPaused;
+  const pauseBtn = document.getElementById('pause-btn');
+  if (isPaused) {
+    pauseBtn.classList.add('paused');
+    document.getElementById('bgMusic').pause();
+  } else {
+    pauseBtn.classList.remove('paused');
+    document.getElementById('bgMusic').play().catch(e => console.log('Audio playback failed:', e));
+  }
+});
 animate();</script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
