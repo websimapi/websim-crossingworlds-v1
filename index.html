@@ -109,6 +109,31 @@
     opacity: 0.8;
   }
 
+  #start-btn {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255,255,255,0.2);
+    border: 2px solid rgba(255,255,255,0.3);
+    color: white;
+    padding: 20px 40px;
+    cursor: pointer;
+    border-radius: 30px;
+    font-size: 1.2em;
+    transition: all 0.3s;
+    z-index: 100;
+  }
+
+  #start-btn:hover {
+    background: rgba(255,255,255,0.3);
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
   @keyframes glow {
     0% { filter: drop-shadow(0 0 5px currentColor); }
     50% { filter: drop-shadow(0 0 15px currentColor); }
@@ -117,6 +142,7 @@
 </style>
 </head>
 <body>
+<button id="start-btn">&#x25b6;&#xfe0f; Start Experience</button>
 <div id="crosshair"></div>
 <div id="focusIndicator"></div>
 <div id="directionArrow"></div>
@@ -124,9 +150,12 @@
   <label id="toggleLabel" for="focusToggle">Focus to Move:</label>
   <input type="checkbox" id="focusToggle" checked>
 </div>
-<div id="state-indicator">Current State: Initializing...</div>
-<div id="action-log">Action Log:</div>
-<button id="skip-btn">Skip Cooldown (<span id="timer-value">3:00</span>)</button>
+<div id="state-indicator" class="hidden">Current State: Initializing...</div>
+<div id="action-log" class="hidden">Action Log:</div>
+<button id="skip-btn" class="hidden">Skip Cooldown (<span id="timer-value">3:00</span>)</button>
+<audio id="bgMusic" loop>
+  <source src="/lostbanger.wav" type="audio/wav">
+</audio>
 <script>const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
 const renderer = new THREE.WebGLRenderer({
@@ -262,16 +291,6 @@ let targetPosition = null;
 const moveSpeed = 0.2;
 const cameraOffset = new THREE.Vector3(0, 10, 20);
 const cameraUp = new THREE.Vector3(0, 1, 0);
-const listener = new THREE.AudioListener();
-camera.add(listener);
-const sound = new THREE.Audio(listener);
-const audioLoader = new THREE.AudioLoader();
-let audioPlayed = false;
-let focusStartTime = 0;
-let focusedObject = null;
-const focusDuration = 3000;
-let continuousMovement = false;
-let movementDirection = new THREE.Vector3();
 const crosshair = document.getElementById('crosshair');
 const focusIndicator = document.getElementById('focusIndicator');
 const focusToggle = document.getElementById('focusToggle');
@@ -322,15 +341,6 @@ function handleFocus() {
     updateDirectionArrow();
     directionArrow.style.opacity = '1';
     focusedObject = null;
-    if (!audioPlayed) {
-      audioLoader.load('https://file.garden/ZqlPD_lCAw7JEP5n/sonauto-generation%20(2).wav', function (buffer) {
-        sound.setBuffer(buffer);
-        sound.setLoop(true);
-        sound.setVolume(0.5);
-        sound.play();
-      });
-      audioPlayed = true;
-    }
   }
   if (focusedObject) {
     const progress = (Date.now() - focusStartTime) / focusDuration;
@@ -354,6 +364,7 @@ function updateDirectionArrow() {
 }
 function animate() {
   requestAnimationFrame(animate);
+  if (!started) return;
   handleFocus();
   if (continuousMovement) {
     player.position.add(movementDirection.clone().multiplyScalar(moveSpeed));
@@ -583,6 +594,20 @@ function createRaindrops(duration) {
     raindrops.forEach(drop => scene.remove(drop));
   }, duration);
 }
+let started = false;
+function startGame() {
+  if (started) return;
+  started = true;
+  document.getElementById('start-btn').classList.add('hidden');
+  document.getElementById('skip-btn').classList.remove('hidden');
+  document.getElementById('state-indicator').classList.remove('hidden');
+  document.getElementById('action-log').classList.remove('hidden');
+  const bgMusic = document.getElementById('bgMusic');
+  bgMusic.play().catch(e => console.log('Audio playback failed:', e));
+  executeState();
+  startCountdown(180);
+}
+document.getElementById('start-btn').addEventListener('click', startGame);
 animate();</script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
